@@ -1,0 +1,8 @@
+# IDE
+.vscode
+
+# bin
+__debug_bin*
+
+# Другое
+_*.md
