@@ -1,16 +1,20 @@
 package main
 
 import (
-	"fmt"
-	"net/http"
+	"log/slog"
+	"os"
+
+	"gitverse.ru/Cyclops/PovarNya/internal/server"
 )
 
 func main() {
-	http.HandleFunc("/", handler)
-	fmt.Println("Сервер запущен на http://localhost:8080")
-	http.ListenAndServe(":8080", nil)
-}
+	// Настрока логера
+	logger := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	slog.SetDefault(logger)
 
-func handler(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintf(w, "Сервер запущен")
+	// Создание сервера
+	server := server.NewServer("", "8080")
+
+	// Запуск сервера
+	server.Run()
 }
