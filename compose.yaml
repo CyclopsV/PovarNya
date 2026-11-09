@@ -1,0 +1,24 @@
+services: # Корневой раздел. Здесь мы описываем все наши контейнеры
+  db: # Имя сервиса (так мы будем обращаться к базе из других контейнеров)
+    image: postgres:18-alpine # Какой образ скачивать. 18 - версия, alpine - легкая ОС
+    container_name: povarnya-db # Как контейнер будет называться в системе (удобно для отладки)
+    environment: # Переменные окружения.
+      # Сам образ Postgres читает их при первом старте, чтобы автоматически создать базу,
+      # пользователя и задать часовой пояс
+      POSTGRES_DB: povarnya
+      POSTGRES_USER: povarnya
+      POSTGRES_PASSWORD: povarnya
+      TZ: Europe/Moscow
+    ports: #  Внешний порт по которому к нему можно обращаться : Внутренний порт контейнера
+      - "5432:5432"
+    volumes: # Где сохранить данные, если контенер будет удален
+      - pgdata:/var/lib/postgresql
+    healthcheck: # Проверка действительно ли база внутри контейнера работает или работает только контенер,
+      # а база упала внутри
+      test: ["CMD-SHELL", "pg_isready -U povarnya -d povarnya"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
