@@ -1,6 +1,9 @@
 # IDE
 .vscode
 
+# Настройки
+.env
+
 # bin
 __debug_bin*
 
