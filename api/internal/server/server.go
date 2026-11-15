@@ -13,7 +13,7 @@ type Server struct {
 }
 
 // Настройка и сборка сервера
-func NewServer(addr, port string) Server {
+func NewServer(addr string, port int) Server {
 	slog.Debug("Создание сервера")
 	handler := http.NewServeMux()
 	handler.Handle("/api/", http.StripPrefix("/api", apiRouter()))
