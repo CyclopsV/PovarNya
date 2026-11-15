@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 
+	"gitverse.ru/Cyclops/PovarNya/internal/app"
 	"gitverse.ru/Cyclops/PovarNya/internal/config"
 	"gitverse.ru/Cyclops/PovarNya/internal/database"
 	"gitverse.ru/Cyclops/PovarNya/internal/server"
@@ -41,8 +42,11 @@ func main() {
 	defer pool.Close()
 
 	// Создание сервера
-	server := server.NewServer(cfg.ServerAddr, cfg.ServerPort)
+	srv := server.NewServer(cfg.ServerAddr, cfg.ServerPort, app.NewHandler(pool))
 
 	// Запуск сервера
-	server.Run()
+	if err := srv.Run(); err != nil {
+		slog.Error("Ошибка запуска сервера", "error", err)
+		os.Exit(1)
+	}
 }
