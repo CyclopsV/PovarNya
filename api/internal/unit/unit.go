@@ -1,6 +1,9 @@
 package unit
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // Unit - Единица измерений
 //
@@ -17,8 +20,14 @@ type Repository interface {
 
 	// List возвращает все единицы по возрастанию ID.
 	//
-	// Возвращает:
-	//   - Срез единиц. Если таблица пустая, вернет пустой срез
-	//   - Ошибку
+	// Если таблица пустая, вернет пустой срез
 	List(ctx context.Context) ([]Unit, error)
+
+	// GetByID ищет единицу измерений по ID.
+	//
+	// Если не найдена - ошибка ErrNotFound
+	GetByID(ctx context.Context, id int64) (Unit, error)
 }
+
+// ErrNotFound - Единица измерений не существует
+var ErrNotFound = errors.New("единица измерения не найдена")
