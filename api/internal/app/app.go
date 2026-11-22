@@ -6,36 +6,45 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"gitverse.ru/Cyclops/PovarNya/internal/product"
 	"gitverse.ru/Cyclops/PovarNya/internal/respond"
 	"gitverse.ru/Cyclops/PovarNya/internal/unit"
 )
 
 // NewHandler сборка хендлеров для сервера
 func NewHandler(pool *pgxpool.Pool) http.Handler {
-	unitHendler := unit.NewHandler(unit.NewPostgresRepository(pool))
-	apiRout := apiRouter(unitHendler)
+	unitRepo := unit.NewPostgresRepository(pool)
+	productRepo := product.NewPostgresRepository(pool)
+
+	productService := product.NewService(productRepo, unitRepo)
+
+	unitHendler := unit.NewHandler(unitRepo)
+	productHandler := product.NewHandler(productRepo, productService)
+	apiRouter := newAPIRouter(unitHendler, productHandler)
 
 	handler := http.NewServeMux()
-	handler.Handle("/api/", http.StripPrefix("/api", apiRout))
-	handler.Handle("/", clientRouter())
+	handler.Handle("/api/", http.StripPrefix("/api", apiRouter))
+	handler.Handle("/", newClientRouter())
 
 	return handler
 }
 
-// apiRouter собирает API роутера (префикс `/api`)
-func apiRouter(units *unit.Handler) http.Handler {
+// newAPIRouter собирает API роутера (префикс `/api`)
+func newAPIRouter(u *unit.Handler, p *product.Handler) http.Handler {
 	slog.Debug("Сборка роутера API")
 	api := http.NewServeMux()
 
 	api.HandleFunc("GET /health", healthHandler)
-	api.HandleFunc("GET /units", units.List)
+	api.HandleFunc("GET /units", u.List)
+	api.HandleFunc("GET /products", p.List)
+	api.HandleFunc("POST /products", p.Create)
 
 	slog.Info("Собран роутер Сборка роутера API")
 	return api
 }
 
-// clientRouter собирает клиентский роутер
-func clientRouter() http.Handler {
+// newClientRouter собирает клиентский роутер
+func newClientRouter() http.Handler {
 	slog.Debug("Сборка роутера клиента")
 	clt := http.NewServeMux()
 
