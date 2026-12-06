@@ -3,6 +3,7 @@ package recipe
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -65,8 +66,32 @@ type Repository interface {
 	//
 	// Создает рецепт без ингредиентов. После создания рецепта требуется добавить ингредиент(ы) с помощью CreateIngredients()
 	// Возвращает ID созданного рецепта
+	//
+	// Ошибки:
+	// 	- ErrAlreadyExists = Рецепт с таким названием уже есть
 	CreateRecipe(ctx context.Context, tx pgx.Tx, in CreateInput) (int64, error)
 
 	// CreateIngredients добавляет ингредиенты в рецепт
+	//
+	// ings должен содержать хотя бы один элемент; пустоту гарантирует сервис
+	//
+	// Ошибки:
+	// 	- ErrProductNotFound = Попытка добавить несуществующий ингредиент (продукт)
+	// 	- ErrDuplicateIngredient = Повторное добавление ингредиента в рецепт
+	// 	- ErrInvalidCount = Указано неверное количество ингредиента (должно быть >0)
 	CreateIngredients(ctx context.Context, tx pgx.Tx, recipeID int64, ings []CreateInputIngredient) error
 }
+
+var (
+	// Попытка создать дубликат
+	ErrAlreadyExists = errors.New("рецепт с таким названием уже существует")
+
+	// Добавление несуществующего продукта
+	ErrProductNotFound = errors.New("продукта не существует")
+
+	// Повторное добавление ингредиента в рецепт
+	ErrDuplicateIngredient = errors.New("дубликат ингредиента в рецепте")
+
+	// Указано количество ингредиента <=0
+	ErrInvalidCount = errors.New("некорректное количество ингредиента")
+)
