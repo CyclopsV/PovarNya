@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"gitverse.ru/Cyclops/PovarNya/internal/product"
+	"gitverse.ru/Cyclops/PovarNya/internal/recipe"
 	"gitverse.ru/Cyclops/PovarNya/internal/respond"
 	"gitverse.ru/Cyclops/PovarNya/internal/unit"
 )
@@ -15,12 +16,15 @@ import (
 func NewHandler(pool *pgxpool.Pool) http.Handler {
 	unitRepo := unit.NewPostgresRepository(pool)
 	productRepo := product.NewPostgresRepository(pool)
+	recipeRepo := recipe.NewPostgresRepository(pool)
 
 	productService := product.NewService(productRepo, unitRepo)
+	recipeService := recipe.NewService(recipeRepo, pool)
 
 	unitHendler := unit.NewHandler(unitRepo)
 	productHandler := product.NewHandler(productRepo, productService)
-	apiRouter := newAPIRouter(unitHendler, productHandler)
+	recipeHandler := recipe.NewHandler(recipeService)
+	apiRouter := newAPIRouter(unitHendler, productHandler, recipeHandler)
 
 	handler := http.NewServeMux()
 	handler.Handle("/api/", http.StripPrefix("/api", apiRouter))
@@ -30,7 +34,7 @@ func NewHandler(pool *pgxpool.Pool) http.Handler {
 }
 
 // newAPIRouter собирает API роутера (префикс `/api`)
-func newAPIRouter(u *unit.Handler, p *product.Handler) http.Handler {
+func newAPIRouter(u *unit.Handler, p *product.Handler, r *recipe.Handler) http.Handler {
 	slog.Debug("Сборка роутера API")
 	api := http.NewServeMux()
 
@@ -38,6 +42,7 @@ func newAPIRouter(u *unit.Handler, p *product.Handler) http.Handler {
 	api.HandleFunc("GET /units", u.List)
 	api.HandleFunc("GET /products", p.List)
 	api.HandleFunc("POST /products", p.Create)
+	api.HandleFunc("POST /recipes", r.Create)
 
 	slog.Info("Собран роутер Сборка роутера API")
 	return api
