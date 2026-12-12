@@ -3,18 +3,19 @@ package recipe
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/jackc/pgx/v5"
+	"gitverse.ru/Cyclops/PovarNya/internal/database"
 )
 
 type Service struct {
-	repo Repository
-	pool *pgxpool.Pool
+	repo               Repository
+	transactionManager database.TransactionManager
 }
 
-func NewService(r Repository, p *pgxpool.Pool) *Service {
+func NewService(r Repository, tm database.TransactionManager) *Service {
 	return &Service{
-		repo: r,
-		pool: p,
+		repo:               r,
+		transactionManager: tm,
 	}
 }
 
@@ -33,20 +34,24 @@ func (s *Service) Create(ctx context.Context, in CreateInput) (int64, error) {
 		return 0, ErrEmptyIngredients
 	}
 
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
+	// Объявляем переменную ID что бы прокинуть ее из анонимной функции work
+	id := int64(0)
+	// Анонимная функция будет обернута транзакцией внутри ExecInTransaction
+	work := func(tx pgx.Tx) error {
+		var err error
+		id, err = s.repo.CreateRecipe(ctx, tx, in)
+		if err != nil {
+			return err
+		}
+		if err = s.repo.CreateIngredients(ctx, tx, id, in.Ingredients); err != nil {
+			return err
+		}
+		return nil
+	}
+
+	if err := s.transactionManager.ExecInTransaction(ctx, work); err != nil {
 		return 0, err
 	}
-	defer tx.Rollback(ctx)
 
-	id, err := s.repo.CreateRecipe(ctx, tx, in)
-	if err != nil {
-		return 0, err
-	}
-
-	if err = s.repo.CreateIngredients(ctx, tx, id, in.Ingredients); err != nil {
-		return 0, err
-	}
-
-	return id, tx.Commit(ctx)
+	return id, nil
 }

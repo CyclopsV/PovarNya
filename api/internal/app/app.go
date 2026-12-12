@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"gitverse.ru/Cyclops/PovarNya/internal/database"
 	"gitverse.ru/Cyclops/PovarNya/internal/product"
 	"gitverse.ru/Cyclops/PovarNya/internal/recipe"
 	"gitverse.ru/Cyclops/PovarNya/internal/respond"
@@ -18,8 +19,10 @@ func NewHandler(pool *pgxpool.Pool) http.Handler {
 	productRepo := product.NewPostgresRepository(pool)
 	recipeRepo := recipe.NewPostgresRepository(pool)
 
+	tm := database.NewPGXTransactionManager(pool)
+
 	productService := product.NewService(productRepo, unitRepo)
-	recipeService := recipe.NewService(recipeRepo, pool)
+	recipeService := recipe.NewService(recipeRepo, tm)
 
 	unitHendler := unit.NewHandler(unitRepo)
 	productHandler := product.NewHandler(productRepo, productService)
