@@ -144,3 +144,43 @@ func TestServiceCreate_EmptyIngredients(t *testing.T) {
 		t.Errorf("Нецелевая ошибка. Ожидаемая ошибка: %v. Возникшая ошибка %v", want, err)
 	}
 }
+
+// TestServiceCreate_AlreadyExists проверяет отказ сервиса при дублировании рецепта:
+//   - возвращается ErrAlreadyExists, ID равен 0
+//   - хранилища не должны измениться
+func TestServiceCreate_AlreadyExists(t *testing.T) {
+	// Входящие значения
+	in := recipe.CreateInput{
+		Name:         "Тест",
+		Instructions: json.RawMessage(`{"step":"Шаг для тестового рецепта"}`),
+		Ingredients:  []recipe.CreateInputIngredient{{ProductID: 1, Count: 1}},
+	}
+
+	// Целевые значения
+	want := recipe.ErrAlreadyExists
+
+	r := NewFakeRepository()
+	tm := NewFakeTransactionManager()
+
+	s := recipe.NewService(r, tm)
+
+	// Создание оригинала
+	if _, err := s.Create(context.Background(), in); err != nil {
+		t.Fatalf("Не удалось создать оригинал рецепта. %v", err)
+	}
+
+	// Создание дубликата
+	id, err := s.Create(context.Background(), in)
+	if err == nil {
+		t.Fatal("Создан рецепт-дубликат без ошибки")
+	}
+	if id != 0 {
+		t.Fatalf("Был возвращен ID: %d", id)
+	}
+	if len(r.recipes) != 1 || len(r.ingredients) != 1 {
+		t.Fatal("Была произведена запись в репозиторий")
+	}
+	if !errors.Is(err, want) {
+		t.Errorf("Нецелевая ошибка. Ожидаемая ошибка: %v. Возникшая ошибка %v", want, err)
+	}
+}
