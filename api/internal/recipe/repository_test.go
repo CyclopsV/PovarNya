@@ -16,9 +16,11 @@ import (
 
 // FakeRepository - Фейковый репозиторий для тестов без БД.
 type FakeRepository struct {
-	mu          sync.Mutex
-	recipes     map[int64]recipe.CreateInput
-	ingredients map[int64][]recipe.CreateInputIngredient
+	mu             sync.Mutex
+	recipes        map[int64]recipe.CreateInput
+	ingredients    map[int64][]recipe.CreateInputIngredient
+	errRecipe      error
+	errIngredients error
 }
 
 // Проверка соответствует ли фейковый репозиторий настоящему.
@@ -28,10 +30,14 @@ func NewFakeRepository() *FakeRepository {
 	return &FakeRepository{
 		recipes:     make(map[int64]recipe.CreateInput),
 		ingredients: make(map[int64][]recipe.CreateInputIngredient),
+		errRecipe:   nil,
 	}
 }
 
 func (fr *FakeRepository) CreateRecipe(ctx context.Context, tx pgx.Tx, in recipe.CreateInput) (int64, error) {
+	if fr.errRecipe != nil {
+		return 0, fr.errRecipe
+	}
 	fr.mu.Lock()
 	defer fr.mu.Unlock()
 	for _, v := range fr.recipes {
@@ -47,6 +53,9 @@ func (fr *FakeRepository) CreateRecipe(ctx context.Context, tx pgx.Tx, in recipe
 }
 
 func (fr *FakeRepository) CreateIngredients(ctx context.Context, tx pgx.Tx, recipeID int64, ings []recipe.CreateInputIngredient) error {
+	if fr.errIngredients != nil {
+		return fr.errIngredients
+	}
 	fr.mu.Lock()
 	defer fr.mu.Unlock()
 	fr.ingredients[recipeID] = slices.Clone(ings)
@@ -182,5 +191,78 @@ func TestServiceCreate_AlreadyExists(t *testing.T) {
 	}
 	if !errors.Is(err, want) {
 		t.Errorf("Нецелевая ошибка. Ожидаемая ошибка: %v. Возникшая ошибка %v", want, err)
+	}
+}
+
+// TestServiceCreate_RepositoryError проверяет поломку репозитория:
+//   - возвращается указанная ошибка FakeRepository.errRecipe, ID равен 0
+//   - хранилища не должны измениться
+func TestServiceCreate_RepositoryError(t *testing.T) {
+	// Входящие значения
+	in := recipe.CreateInput{
+		Name:         "Тест",
+		Instructions: json.RawMessage(`{"step":"Шаг для тестового рецепта"}`),
+		Ingredients:  []recipe.CreateInputIngredient{{ProductID: 1, Count: 1}},
+	}
+
+	// Целевые значения
+	want := errors.New("тестовая ошибка - сломался репозиторий рецептов")
+
+	r := NewFakeRepository()
+	r.errRecipe = want
+	tm := NewFakeTransactionManager()
+
+	s := recipe.NewService(r, tm)
+
+	id, err := s.Create(context.Background(), in)
+	if err == nil {
+		t.Fatal("Ошибка не возникла")
+	}
+	if id != 0 {
+		t.Fatalf("Был возвращен ID: %d", id)
+	}
+	if !errors.Is(err, want) {
+		t.Errorf("Возвращена неожиданная ошибка. Ожидаемая: %v. Возвращена: %v", want, err)
+	}
+	if len(r.recipes) > 0 || len(r.ingredients) > 0 {
+		t.Error("Была произведена запись в репозиторий")
+	}
+}
+
+// TestServiceCreate_IngredientsError проверяет проброс ошибки создания ингредиентов сервисом:
+//   - возвращается ошибка репозитория без подмены, ID равен 0
+//   - рецепт успел записаться (отката в фейке нет), ингредиенты не записаны
+func TestServiceCreate_IngredientsError(t *testing.T) {
+	// Входящие значения
+	in := recipe.CreateInput{
+		Name:         "Тест",
+		Instructions: json.RawMessage(`{"step":"Шаг для тестового рецепта"}`),
+		Ingredients:  []recipe.CreateInputIngredient{{ProductID: 1, Count: 1}},
+	}
+
+	// Целевые значения
+	want := errors.New("тестовая ошибка - сломался репозиторий ингридиентов")
+
+	r := NewFakeRepository()
+	r.errIngredients = want
+	tm := NewFakeTransactionManager()
+
+	s := recipe.NewService(r, tm)
+
+	id, err := s.Create(context.Background(), in)
+	if err == nil {
+		t.Fatal("Ошибка не возникла")
+	}
+	if id != 0 {
+		t.Fatalf("Был возвращен ID: %d", id)
+	}
+	if !errors.Is(err, want) {
+		t.Errorf("Возвращена неожиданная ошибка. Ожидаемая: %v. Возвращена: %v", want, err)
+	}
+	if len(r.recipes) != 1 {
+		t.Error("Произошло непредвиденное изменение хранилища рецептов")
+	}
+	if len(r.ingredients) > 0 {
+		t.Fatal("Произведена запись в хранилище ингридиентов")
 	}
 }
