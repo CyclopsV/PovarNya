@@ -3,6 +3,7 @@ package recipe_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"slices"
 	"sync"
@@ -107,5 +108,39 @@ func TestServiceCreate_Success(t *testing.T) {
 	}
 	if r.ingredients[currentID][0].ProductID != 1 || r.ingredients[currentID][0].Count != 1 {
 		t.Errorf("Сохранен некорректный ингредиент: %+v", r.ingredients[currentID][0])
+	}
+}
+
+// TestServiceCreate_EmptyIngredients проверяет отказ сервиса при пустом списке ингредиентов:
+//   - возвращается ErrEmptyIngredients, ID равен 0
+//   - репозиторий не вызывается: хранилища фейка остаются пустыми
+func TestServiceCreate_EmptyIngredients(t *testing.T) {
+	// Входящие значения
+	in := recipe.CreateInput{
+		Name:         "Тест",
+		Instructions: json.RawMessage(`{"step":"Шаг для тестового рецепта"}`),
+		Ingredients:  []recipe.CreateInputIngredient{},
+	}
+
+	// Целевые значения
+	want := recipe.ErrEmptyIngredients
+
+	r := NewFakeRepository()
+	tm := NewFakeTransactionManager()
+
+	s := recipe.NewService(r, tm)
+
+	id, err := s.Create(context.Background(), in)
+	if err == nil {
+		t.Fatal("Создан рецепт без ошибки")
+	}
+	if id != 0 {
+		t.Fatalf("Был возвращен ID: %d", id)
+	}
+	if len(r.recipes) > 0 || len(r.ingredients) > 0 {
+		t.Fatal("Была произведена запись в репозиторий")
+	}
+	if !errors.Is(err, want) {
+		t.Errorf("Нецелевая ошибка. Ожидаемая ошибка: %v. Возникшая ошибка %v", want, err)
 	}
 }
