@@ -62,6 +62,11 @@ func (fr *FakeRepository) CreateIngredients(ctx context.Context, tx pgx.Tx, reci
 	return nil
 }
 
+// TODO: Реализовать тестовую функцию аналогичную PostgresRepository.GetByID()
+func (fr *FakeRepository) GetByID(ctx context.Context, id int64) (recipe.Recipe, error) {
+	panic("Тест FakeRepository.GetByID() не реализован. Вызов запрещен.")
+}
+
 // FakeTransactionManager - Фейковый менеджер транзакций.
 type FakeTransactionManager struct {
 }

@@ -80,6 +80,15 @@ type Repository interface {
 	// 	- ErrDuplicateIngredient = Повторное добавление ингредиента в рецепт
 	// 	- ErrInvalidCount = Указано неверное количество ингредиента (должно быть >0)
 	CreateIngredients(ctx context.Context, tx pgx.Tx, recipeID int64, ings []CreateInputIngredient) error
+
+	// GetByID возвращает рецепт по его ID
+	//
+	// Возвращает полный рецепт с указанием ингредиентов (продуктов) или пустой объект и ошибку.
+	// Если в рецепте не указаны ингредиенты, то будет возврат пустой срез (не nil).
+	//
+	// Ошибки:
+	// 	- ErrRecipeNotFound = Рецепт с указанным ID не найден
+	GetByID(ctx context.Context, id int64) (Recipe, error)
 }
 
 var (
@@ -97,4 +106,7 @@ var (
 
 	// Нет ни одного ингредиента
 	ErrEmptyIngredients = errors.New("отсутствуют ингредиенты")
+
+	// Рецепт не найден
+	ErrRecipeNotFound = errors.New("рецепт не найден")
 )

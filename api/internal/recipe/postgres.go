@@ -68,3 +68,50 @@ func (pr *PostgresRepository) CreateIngredients(ctx context.Context, tx pgx.Tx, 
 	}
 	return err
 }
+
+// GetByID - Реализует Repository.GetByID()
+func (pr *PostgresRepository) GetByID(ctx context.Context, id int64) (Recipe, error) {
+	// Обращение к базе разделено (не использовался JOIN), чтобы не мапить повторно структуру рецепта несколько раз и сразу определить
+	// есть ли сам рецепт.
+	// Вызываются без транзакции - могут видеть разное состояние базы. На данный момент не реализовано изменение рецептов, разные снимки
+	// базы допустимы.
+	sqlRecipe := "SELECT id, name, description, instructions, cooking_time, created_at, updated_at FROM recipes WHERE id = $1"
+	var r Recipe
+	err := pr.pool.QueryRow(ctx, sqlRecipe, id).Scan(&r.ID, &r.Name, &r.Description, &r.Instructions, &r.CookingTime, &r.CreatedAt, &r.UpdatedAt)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		// Ошибка если рецепт не найден в базе. Ошибка pgx.ErrNoRows есть только у pool.QueryRow()
+		return Recipe{}, ErrRecipeNotFound
+	case err != nil:
+		return Recipe{}, err
+	}
+
+	// make до цикла: при пустом составе Next() сразу false - срез остался бы nil, а контракт обещает []
+	r.Ingredients = make([]Ingredient, 0)
+	// Выборка ингредиентов отдельно - более очевидно, что ингредиентов нет. Также нет дублирования строк с данными самого рецепта.
+	sqlIngredients := `SELECT p.id, p.name, p.calories, p.barcode, p.unit_id, p.unit_weight, p.created_at, p.updated_at, rp.count 
+					FROM recipes_products rp 
+					JOIN products p ON rp.product_id = p.id 
+					WHERE rp.recipe_id = $1`
+	rows, err := pr.pool.Query(ctx, sqlIngredients, id)
+	if err != nil {
+		return Recipe{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var i Ingredient
+		if err := rows.Scan(&i.Product.ID, &i.Product.Name, &i.Product.Calories, &i.Product.Barcode, &i.Product.UnitID, &i.Product.UnitWeight,
+			&i.Product.CreatedAt, &i.Product.UpdatedAt, &i.Count); err != nil {
+			return Recipe{}, err
+		}
+		r.Ingredients = append(r.Ingredients, i)
+	}
+
+	// Проверка ошибки при сканировании строк. rows.Next() может получить false из-за ошибки базы, эта ошибка не будет поймана внутри
+	// цикла, так как цикл не выполнится
+	if err := rows.Err(); err != nil {
+		return Recipe{}, err
+	}
+
+	return r, nil
+}
