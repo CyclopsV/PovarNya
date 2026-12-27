@@ -26,7 +26,7 @@ func NewHandler(pool *pgxpool.Pool) http.Handler {
 
 	unitHendler := unit.NewHandler(unitRepo)
 	productHandler := product.NewHandler(productRepo, productService)
-	recipeHandler := recipe.NewHandler(recipeService)
+	recipeHandler := recipe.NewHandler(recipeRepo, recipeService)
 	apiRouter := newAPIRouter(unitHendler, productHandler, recipeHandler)
 
 	handler := http.NewServeMux()
@@ -46,6 +46,7 @@ func newAPIRouter(u *unit.Handler, p *product.Handler, r *recipe.Handler) http.H
 	api.HandleFunc("GET /products", p.List)
 	api.HandleFunc("POST /products", p.Create)
 	api.HandleFunc("POST /recipes", r.Create)
+	api.HandleFunc("GET /recipes/{id}", r.GetByID)
 
 	slog.Info("Собран роутер Сборка роутера API")
 	return api
